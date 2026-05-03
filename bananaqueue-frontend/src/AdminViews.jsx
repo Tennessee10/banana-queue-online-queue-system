@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch, s, DEPT_ICONS, DEPT_COLORS, statusBadge, getSocket } from "./helpers.jsx";
 
-// ── ADMIN DASHBOARD ──────────────────────────────────────────
+//ADMIN DASHBOARD
 export function AdminDashboard({ token, setPage }) {
   const [overview, setOverview] = useState([]);
 
@@ -74,7 +74,7 @@ export function AdminDashboard({ token, setPage }) {
   );
 }
 
-// ── MANAGE SERVICE ───────────────────────────────────────────
+// MANAGE SERVICE
 export function ManageService({ token }) {
   const [queues, setQueues] = useState([]);
   const [msg,    setMsg]    = useState("");
@@ -134,7 +134,7 @@ export function ManageService({ token }) {
   );
 }
 
-// ── MANAGE USERS ─────────────────────────────────────────────
+// MANAGE USERS
 export function ManageUsers({ token }) {
   const [customers,  setCustomers]  = useState([]);
   const [staff,      setStaff]      = useState([]);

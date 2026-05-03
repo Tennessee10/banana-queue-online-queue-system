@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { apiFetch, getSocket, s } from "./helpers.jsx";
 
-// ── NOTIFICATION BELL (Admin + Staff) ────────────────────────
+// NOTIFICATION BELL (Admin + Staff) 
 export function NotificationBell({ token, user }) {
   const [open,   setOpen]   = useState(false);
   const [notifs, setNotifs] = useState([]); // { id, icon, title, body, time, read }

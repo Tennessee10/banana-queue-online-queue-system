@@ -1,296 +1,626 @@
 import { useState, useEffect, useCallback, useRef } from "react";
-import { apiFetch, s, DEPT_ICONS, DEPT_COLORS, statusBadge, getSocket } from "./helpers.jsx";
+import { apiFetch, getSocket } from "./helpers.jsx";
 
-// ── TOAST NOTIFICATION ────────────────────────────────────────
-function Toast({ toasts }) {
+// DESIGN TOKENS 
+const F = {
+  sidebar:              "#1a1a3e",
+  sidebarSub:           "#a0a0c0",
+  activeBg:             "#2d2d6b",
+  topbar:               "#12122e",
+  mainBg:               "#0e0e27",
+  cardBg:               "#1e1e4a",
+  cardBorder:           "#2e2e6a",
+  accentGold:           "#c9a227",
+  accentYellow:         "#f5c518",
+  subtitlePurple:       "#7b7bcc",
+  activeQueueBg:        "#2a2a6a",
+  activeQueueBorder:    "#3a3a8a",
+  servingBadge:         "#c9a227",
+  cancelBtn:            "#cc3333",
+  historyCardBg:        "#1e1e4a",
+  historyBorder:        "#2e2e6a",
+  inputBg:              "#2a2a5a",
+  inputBorder:          "#3a3a7a",
+  modalBg:              "#1a1a45",
+  modalBorder:          "#2e2e70",
+  cancelQueueBtnBg:     "#2a2a6a",
+  cancelQueueBtnBorder: "#4a4a9a",
+  dropdownBg:           "#1e1e4a",
+  dropdownBorder:       "#3a3a7a",
+  dropdownHover:        "#2a2a6a",
+};
+
+// ICONS
+
+function CashierIcon() {
   return (
-    <div style={{
-      position: "fixed", top: 24, right: 24, zIndex: 9999,
-      display: "flex", flexDirection: "column", gap: 10, maxWidth: 340,
-    }}>
-      {toasts.map(t => (
-        <div key={t.id} style={{
-          background: t.type === "called"  ? "#276749" :
-                      t.type === "almost"  ? "#c05621" : "#1a202c",
-          color: "#fff",
-          borderRadius: 14,
-          padding: "14px 18px",
-          boxShadow: "0 8px 32px rgba(0,0,0,0.25)",
-          display: "flex", alignItems: "flex-start", gap: 12,
-          animation: "slideIn 0.3s ease",
-          fontSize: 14,
-          lineHeight: 1.5,
+    <svg width="36" height="36" viewBox="0 0 36 36" fill="none">
+      <circle cx="18" cy="10" r="5" fill={F.accentGold} />
+      <circle cx="10" cy="14" r="4" fill={F.accentGold} opacity="0.7" />
+      <circle cx="26" cy="14" r="4" fill={F.accentGold} opacity="0.7" />
+      <path d="M4 28c0-5 6-8 14-8s14 3 14 8"
+        stroke={F.accentGold} strokeWidth="2.5" fill="none" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+function FolderIcon({ color = "#fff" }) {
+  return (
+    <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <path d="M3 8a2 2 0 012-2h8l3 3h11a2 2 0 012 2v12a2 2 0 01-2 2H5a2 2 0 01-2-2V8z"
+        stroke={color} strokeWidth="2" fill="none" />
+    </svg>
+  );
+}
+
+function ClockIcon({ color = "#fff" }) {
+  return (
+    <svg width="32" height="32" viewBox="0 0 32 32" fill="none">
+      <circle cx="16" cy="16" r="11" stroke={color} strokeWidth="2" fill="none" />
+      <path d="M16 9v7l4 4" stroke={color} strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+// QUEUE TILES 
+
+const TILES = [
+  { key: "cashier",  label: "Cashier Queue",  icon: <CashierIcon />, deptName: "Cashier"  },
+  { key: "auditing", label: "Auditing Queue",  icon: <FolderIcon />,  deptName: "Auditing" },
+  { key: "clinic",   label: "Clinic Queue",    icon: <FolderIcon />,  deptName: "Clinic"   },
+  { key: "history",  label: "View History",    icon: <ClockIcon />,   deptName: null       },
+];
+
+// USER DROPDOWN 
+
+function UserDropdown({ user, onLogout }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+
+  useEffect(() => {
+    const handler = (e) => {
+      if (ref.current && !ref.current.contains(e.target)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, []);
+
+  const displayName = user?.name || user?.username || "Username";
+
+  return (
+    <div ref={ref} style={{ position: "relative" }}>
+      <button
+        onClick={() => setOpen(o => !o)}
+        style={{
+          display: "flex", alignItems: "center", gap: 8,
+          background: "transparent", border: "none", cursor: "pointer",
+          padding: "6px 10px", borderRadius: 8,
+          transition: "background 0.15s", fontFamily: "inherit",
+        }}
+        onMouseEnter={e => e.currentTarget.style.background = "rgba(255,255,255,0.07)"}
+        onMouseLeave={e => e.currentTarget.style.background = "transparent"}
+      >
+        <div style={{
+          width: 30, height: 30, borderRadius: "50%",
+          border: "2px solid rgba(255,255,255,0.6)",
+          display: "flex", alignItems: "center", justifyContent: "center",
+          fontSize: 14, color: "#fff", flexShrink: 0,
+        }}>👤</div>
+        <span style={{ color: "#fff", fontSize: 14, fontWeight: 500 }}>{displayName}</span>
+        <span style={{
+          color: F.subtitlePurple, fontSize: 9, marginLeft: 2,
+          transform: open ? "rotate(180deg)" : "rotate(0deg)",
+          transition: "transform 0.2s", display: "inline-block",
+        }}>▼</span>
+      </button>
+
+      {open && (
+        <div style={{
+          position: "absolute", top: "calc(100% + 6px)", right: 0,
+          background: F.dropdownBg, border: `1px solid ${F.dropdownBorder}`,
+          borderRadius: 10, minWidth: 210,
+          boxShadow: "0 8px 32px rgba(0,0,0,0.6)", zIndex: 200, overflow: "hidden",
         }}>
-          <span style={{ fontSize: 24, lineHeight: 1 }}>
-            {t.type === "called" ? "📢" : t.type === "almost" ? "⏳" : "ℹ️"}
-          </span>
-          <div>
-            <div style={{ fontWeight: 700, marginBottom: 2 }}>{t.title}</div>
-            <div style={{ opacity: 0.88 }}>{t.body}</div>
+          <div style={{ padding: "14px 16px", borderBottom: `1px solid ${F.dropdownBorder}` }}>
+            <div style={{ color: "#fff", fontWeight: 700, fontSize: 14 }}>{displayName}</div>
+            {user?.email && (
+              <div style={{ color: F.subtitlePurple, fontSize: 11, marginTop: 2 }}>{user.email}</div>
+            )}
+            <div style={{
+              display: "inline-block", marginTop: 8,
+              background: "rgba(201,162,39,0.18)", color: F.accentGold,
+              fontSize: 10, fontWeight: 700, padding: "2px 8px",
+              borderRadius: 4, textTransform: "capitalize",
+            }}>
+              {user?.role || "customer"}
+            </div>
           </div>
+          <button
+            onClick={() => { setOpen(false); onLogout(); }}
+            style={{
+              display: "flex", alignItems: "center", gap: 10,
+              width: "100%", padding: "12px 16px",
+              background: "transparent", border: "none",
+              color: "#ff6b6b", fontSize: 13, fontWeight: 600,
+              cursor: "pointer", textAlign: "left", fontFamily: "inherit",
+              transition: "background 0.15s",
+            }}
+            onMouseEnter={e => e.currentTarget.style.background = F.dropdownHover}
+            onMouseLeave={e => e.currentTarget.style.background = "transparent"}
+          >
+            <span style={{ fontSize: 15 }}>↪</span> Sign Out
+          </button>
         </div>
-      ))}
+      )}
     </div>
   );
 }
 
-// ── CUSTOMER DASHBOARD ───────────────────────────────────────
-export function CustomerDashboard({ token, user, setPage }) {
-  const [queues,  setQueues]  = useState([]);
-  const [myEntry, setMyEntry] = useState(null);
-  const [msg,     setMsg]     = useState("");
-  const [toasts,  setToasts]  = useState([]);
-  const toastId = useRef(0);
+// SIDEBAR 
 
-  const addToast = (title, body, type = "info") => {
-    const id = ++toastId.current;
-    setToasts(prev => [...prev, { id, title, body, type }]);
-    setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 6000);
-  };
-
-  const flash = (m) => { setMsg(m); setTimeout(() => setMsg(""), 4000); };
-
-  const load = useCallback(async () => {
-    const [q, e] = await Promise.all([
-      apiFetch("/queues", "GET", null, token),
-      apiFetch("/entries/my", "GET", null, token),
-    ]);
-    if (Array.isArray(q)) setQueues(q);
-    if (e && e._id) setMyEntry(e);
-    else setMyEntry(null);
-  }, [token]);
-
-  useEffect(() => { load(); }, [load]);
-
-  // ── Real-time socket listeners ────────────────────────────
-  useEffect(() => {
-    if (!user) return;
-    const socket = getSocket(token);
-    const myId   = String(user._id);
-
-    // General queue update → reload queues list
-    const onQueueUpdated = () => { load(); };
-
-    // Customer was called to the counter
-    const onCalled = (data) => {
-      if (String(data.customerId) !== myId) return;
-      load(); // refresh entry status
-      addToast(
-        "🎉 It's your turn!",
-        `Number #${String(data.queueNumber).padStart(3,"0")} — Please proceed to the ${data.queueName} counter now.`,
-        "called"
-      );
-      // Browser notification if permitted
-      if (Notification.permission === "granted") {
-        new Notification("BananaQueue — Your turn!", {
-          body: `#${data.queueNumber} — Please go to the ${data.queueName} counter.`,
-          icon: "/favicon.ico",
-        });
-      }
-    };
-
-    // Customer is almost in line (5th position)
-    const onAlmost = (data) => {
-      if (String(data.customerId) !== myId) return;
-      addToast(
-        "⏳ Almost your turn!",
-        `You are now #${data.position} in the ${data.queueName} queue. Please get ready!`,
-        "almost"
-      );
-    };
-
-    socket.on("queueUpdated",  onQueueUpdated);
-    socket.on("customerCalled", onCalled);
-    socket.on("almostInLine",   onAlmost);
-
-    return () => {
-      socket.off("queueUpdated",  onQueueUpdated);
-      socket.off("customerCalled", onCalled);
-      socket.off("almostInLine",   onAlmost);
-    };
-  }, [user, token, load]);
-
-  // Request browser notification permission on mount
-  useEffect(() => {
-    if ("Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission();
-    }
-  }, []);
-
-  const [editName, setEditName] = useState(false);
-  const [newName,  setNewName]  = useState(user?.name || "");
-
-  const saveName = async () => {
-    const res = await apiFetch("/auth/me", "PUT", { name: newName }, token);
-    if (res._id) { flash("✅ Name updated!"); setEditName(false); }
-    else flash(res.message || "Failed to update name");
-  };
-
-  const join = async (queueId) => {
-    const res = await apiFetch("/entries/join", "POST", { queueId }, token);
-    if (res._id) { flash(`✅ Joined! Your number is #${res.queueNumber}`); load(); }
-    else flash(res.message);
-  };
-
-  const cancel = async () => {
-    const res = await apiFetch("/entries/cancel", "DELETE", null, token);
-    if (res.entry) { flash("Queue cancelled."); load(); }
-    else flash(res.message);
-  };
-
+function Sidebar({ page, setPage }) {
   return (
-    <>
-      <Toast toasts={toasts} />
-      <div className="page-pad" style={s.main}>
-        <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 4, flexWrap: "wrap" }}>
-          <h2 style={s.pageTitle}>👋 Welcome, {user?.name}!</h2>
-          {!editName ? (
-            <button style={{ ...s.outlineBtn, fontSize: 12, padding: "4px 12px" }}
-              onClick={() => { setEditName(true); setNewName(user?.name || ""); }}>
-              ✏ Edit Name
-            </button>
-          ) : (
-            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-              <input style={{ ...s.input, marginBottom: 0, width: 180 }}
-                value={newName} onChange={e => setNewName(e.target.value)}
-                onKeyDown={e => e.key === "Enter" && saveName()} />
-              <button style={{ ...s.greenBtn, fontSize: 12, padding: "6px 14px" }} onClick={saveName}>Save</button>
-              <button style={s.cancelBtnSm} onClick={() => setEditName(false)}>Cancel</button>
-            </div>
-          )}
-        </div>
-        <p style={s.pageSubtitle}>Select a queue to join below.</p>
-        {msg && <div style={s.flash}>{msg}</div>}
-
-        <div className="card-grid" style={s.cardGrid}>
-          {queues.map(q => {
-            const dname = q.department?.name || q.name.replace(" Queue", "");
-            const color = DEPT_COLORS[dname] || { bg: "#f0f4ff", border: "#667eea" };
-            const icon  = DEPT_ICONS[dname]  || "🏢";
-            const avail = q.isActive;
-            return (
-              <button key={q._id} disabled={!avail || !!myEntry}
-                onClick={() => avail && !myEntry && join(q._id)}
-                style={{
-                  ...s.queueCard, background: color.bg, borderColor: color.border,
-                  opacity: avail ? 1 : 0.5,
-                  cursor: avail && !myEntry ? "pointer" : "not-allowed"
-                }}>
-                <span style={{ fontSize: 36 }}>{icon}</span>
-                <div style={{ fontWeight: 700, fontSize: 15, marginTop: 8 }}>{dname}</div>
-                <div style={{ fontSize: 12, color: "#718096", marginTop: 4 }}>
-                  {avail ? `${q.waitingCount || 0} waiting` : "Unavailable"}
-                </div>
-              </button>
-            );
-          })}
-          <button onClick={() => setPage("history")}
-            style={{ ...s.queueCard, background: "#f0f4ff", borderColor: "#667eea" }}>
-            <span style={{ fontSize: 36 }}>🕐</span>
-            <div style={{ fontWeight: 700, fontSize: 15, marginTop: 8 }}>View History</div>
-          </button>
-        </div>
-
-        <h3 style={{ fontWeight: 700, fontSize: 17, marginTop: 32, marginBottom: 16 }}>Your Active Queue</h3>
-        {!myEntry ? (
-          <p style={s.muted}>You are not in any queue right now.</p>
-        ) : (
-          <div style={s.entryCard}>
-            {/* Called banner */}
-            {myEntry.status === "called" && (
-              <div style={{
-                background: "#276749", color: "#fff", borderRadius: 10,
-                padding: "12px 16px", marginBottom: 14, fontWeight: 700,
-                fontSize: 15, textAlign: "center",
-                animation: "pulse-in 0.4s ease",
-              }}>
-                📢 You are being called! Please proceed to the counter.
-              </div>
-            )}
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <div>
-                <div style={{ fontWeight: 800, fontSize: 28, color: "#2d3748" }}>
-                  #{myEntry.queueNumber}
-                </div>
-                <div style={{ color: "#718096", fontSize: 14, marginTop: 2 }}>
-                  {myEntry.queue?.name?.replace(" Queue", "") || "—"} Queue
-                </div>
-              </div>
-              {statusBadge(myEntry.status)}
-            </div>
-            <div style={{ fontSize: 12, color: "#a0aec0", marginTop: 8 }}>
-              TXN: {myEntry.transactionId}
-            </div>
-            <button style={{ ...s.cancelBtn, marginTop: 14, width: "100%" }} onClick={cancel}>
-              ✕ Cancel Queue
-            </button>
-          </div>
-        )}
+    <div style={{
+      width: 148, minHeight: "100vh", background: F.sidebar,
+      display: "flex", flexDirection: "column", flexShrink: 0,
+    }}>
+      <div style={{
+        padding: "18px 20px 24px", fontWeight: 800, fontSize: 18,
+        color: "#fff", letterSpacing: 0.3,
+        borderBottom: "1px solid rgba(255,255,255,0.07)",
+      }}>
+        BananaQue
       </div>
-
-      <style>{`
-        @keyframes slideIn {
-          from { transform: translateX(40px); opacity: 0; }
-          to   { transform: translateX(0);    opacity: 1; }
-        }
-      `}</style>
-    </>
+      <nav style={{ padding: "16px 0", flex: 1 }}>
+        {[
+          { key: "dashboard", label: "Dashboard" },
+          { key: "history",   label: "History"   },
+        ].map(({ key, label }) => (
+          <button key={key} onClick={() => setPage(key)} style={{
+            display: "block", width: "100%", textAlign: "left",
+            padding: "10px 20px",
+            background: page === key ? F.activeBg : "transparent",
+            color: page === key ? "#fff" : F.sidebarSub,
+            fontWeight: page === key ? 700 : 400,
+            fontSize: 14, border: "none", cursor: "pointer",
+            fontFamily: "inherit", transition: "background 0.15s",
+          }}>
+            {label}
+          </button>
+        ))}
+      </nav>
+    </div>
   );
 }
 
-// ── CUSTOMER HISTORY ─────────────────────────────────────────
-export function CustomerHistory({ token }) {
-  const [history, setHistory] = useState([]);
-  const [msg, setMsg] = useState("");
+// TOPBAR 
 
-  const load = useCallback(async () => {
-    const d = await apiFetch("/entries/my/history", "GET", null, token);
-    if (Array.isArray(d)) setHistory(d);
-  }, [token]);
+function Topbar({ user, onLogout }) {
+  return (
+    <div style={{
+      height: 52, background: F.topbar,
+      display: "flex", alignItems: "center", justifyContent: "flex-end",
+      padding: "0 20px", borderBottom: "1px solid rgba(255,255,255,0.05)", flexShrink: 0,
+    }}>
+      <UserDropdown user={user} onLogout={onLogout} />
+    </div>
+  );
+}
 
-  useEffect(() => { load(); }, [load]);
+// JOIN QUEUE MODAL 
 
-  const clearHistory = async () => {
-    await apiFetch("/entries/my/history/clear", "DELETE", null, token);
-    setMsg("History cleared!");
-    setTimeout(() => setMsg(""), 3000);
-    load();
+function JoinQueueModal({ deptName, user, token, onClose, onJoined }) {
+  const [name,     setName]     = useState(user?.name || user?.username || "");
+  const [purpose,  setPurpose]  = useState("");
+  const [purposes, setPurposes] = useState([]);
+  const [queueId,  setQueueId]  = useState(null);
+  const [loading,  setLoading]  = useState(false);
+  const [fetching, setFetching] = useState(true);
+  const [error,    setError]    = useState("");
+
+  // Load queue metadata to get the real _id for this department
+  useEffect(() => {
+    setFetching(true);
+    apiFetch("/queues", "GET", null, token)
+      .then(queues => {
+        if (!Array.isArray(queues)) {
+          setError("Could not load queue data.");
+          return;
+        }
+        const match = queues.find(q =>
+          (q.department?.name || "").toLowerCase() === deptName.toLowerCase()
+        );
+        if (!match) {
+          setError(`No queue found for "${deptName}".`);
+          return;
+        }
+        if (!match.isActive) {
+          setError(`The ${deptName} queue is currently disabled.`);
+          return;
+        }
+        setQueueId(match._id);
+        setPurposes(
+          Array.isArray(match.purposes) && match.purposes.length > 0
+            ? match.purposes
+            : ["Inquiry", "Payment", "Consultation", "Other"]
+        );
+      })
+      .catch(() => setError("Failed to load queue. Is the backend running?"))
+      .finally(() => setFetching(false));
+  }, [deptName, token]);
+
+  const handleJoin = async () => {
+    if (!name.trim()) return setError("Please enter your name.");
+    if (!purpose)     return setError("Please select a purpose.");
+    if (!queueId)     return setError("Queue unavailable. Please try again.");
+
+    setLoading(true);
+    setError("");
+
+    try {
+      // CORRECT ROUTE: POST /entries/join
+      const res = await apiFetch("/entries/join", "POST", {
+        queueId,
+        name: name.trim(),
+        purpose,
+      }, token);
+
+      // Success: backend returns the new entry document
+      if (res._id || res.queueNumber !== undefined) {
+        onJoined();
+        onClose();
+      } else {
+        setError(res.message || "Failed to join queue. Please try again.");
+      }
+    } catch {
+      setError("Network error. Is the backend running?");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
-    <div className="page-pad" style={s.main}>
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
-        <h2 style={s.pageTitle}>Queue History</h2>
-        {history.length > 0 && (
-          <button style={{ ...s.cancelBtn, fontSize: 13, padding: "7px 14px" }} onClick={clearHistory}>
-            🗑 Clear History
-          </button>
+    <div
+      style={{
+        position: "fixed", inset: 0, background: "rgba(0,0,0,0.45)",
+        display: "flex", alignItems: "center", justifyContent: "center", zIndex: 100,
+      }}
+      onClick={e => { if (e.target === e.currentTarget) onClose(); }}
+    >
+      <div style={{
+        background: F.modalBg, border: `1px solid ${F.modalBorder}`,
+        borderRadius: 10, padding: "28px 32px", width: 340, maxWidth: "90vw",
+      }}>
+        <h3 style={{ color: "#fff", fontSize: 16, fontWeight: 700, marginBottom: 4 }}>
+          Join {deptName} Queue
+        </h3>
+        <p style={{ color: F.subtitlePurple, fontSize: 12, marginBottom: 16 }}>
+          Fill in the details below before joining the queue.
+        </p>
+
+        {error && (
+          <div style={{
+            color: "#ff6b6b", fontSize: 12, marginBottom: 12,
+            padding: "8px 12px", background: "rgba(255,107,107,0.1)",
+            borderRadius: 6, border: "1px solid rgba(255,107,107,0.2)",
+          }}>
+            {error}
+          </div>
         )}
+
+        <label style={{ color: "#fff", fontSize: 12, display: "block", marginBottom: 6 }}>
+          Name
+        </label>
+        <input
+          value={name}
+          onChange={e => setName(e.target.value)}
+          placeholder="Enter your name"
+          disabled={fetching}
+          style={{
+            width: "100%", background: F.inputBg, border: `1px solid ${F.inputBorder}`,
+            borderRadius: 6, padding: "9px 12px", color: "#fff", fontSize: 13,
+            marginBottom: 16, outline: "none", boxSizing: "border-box", fontFamily: "inherit",
+          }}
+        />
+
+        <label style={{ color: "#fff", fontSize: 12, display: "block", marginBottom: 6 }}>
+          Purpose
+        </label>
+        <div style={{ position: "relative", marginBottom: 24 }}>
+          <select
+            value={purpose}
+            onChange={e => setPurpose(e.target.value)}
+            disabled={fetching || purposes.length === 0}
+            style={{
+              width: "100%", background: F.inputBg, border: `1px solid ${F.inputBorder}`,
+              borderRadius: 6, padding: "9px 32px 9px 12px",
+              color: purpose ? "#fff" : F.subtitlePurple,
+              fontSize: 13, outline: "none", appearance: "none",
+              cursor: "pointer", boxSizing: "border-box", fontFamily: "inherit",
+            }}
+          >
+            <option value="" disabled>
+              {fetching ? "Loading…" : "Select a purpose"}
+            </option>
+            {purposes.map(p => (
+              <option key={p} value={p} style={{ background: F.modalBg }}>{p}</option>
+            ))}
+          </select>
+          <span style={{
+            position: "absolute", right: 12, top: "50%",
+            transform: "translateY(-50%)", color: "#fff", fontSize: 10, pointerEvents: "none",
+          }}>▼</span>
+        </div>
+
+        <div style={{ display: "flex", gap: 10 }}>
+          <button
+            onClick={handleJoin}
+            disabled={loading || fetching}
+            style={{
+              flex: 1, background: F.accentYellow, color: "#1a1a2e",
+              border: "none", borderRadius: 6, padding: "10px 0",
+              fontWeight: 700, fontSize: 13,
+              cursor: (loading || fetching) ? "not-allowed" : "pointer",
+              opacity: (loading || fetching) ? 0.7 : 1, fontFamily: "inherit",
+            }}
+          >
+            {loading ? "Joining…" : "Join Queue"}
+          </button>
+          <button
+            onClick={onClose}
+            style={{
+              flex: 1, background: F.cancelQueueBtnBg, color: "#fff",
+              border: `1px solid ${F.cancelQueueBtnBorder}`,
+              borderRadius: 6, padding: "10px 0",
+              fontWeight: 600, fontSize: 13, cursor: "pointer", fontFamily: "inherit",
+            }}
+          >
+            Cancel Queue
+          </button>
+        </div>
       </div>
-      <p style={s.pageSubtitle}>Your past queue transactions.</p>
-      {msg && <div style={s.flash}>{msg}</div>}
-      {history.length === 0 ? <p style={s.muted}>No history yet.</p> : (
-        <div style={s.tableWrap}>
-          <table style={s.table}>
-            <thead>
-              <tr>{["Transaction ID", "Queue", "Number", "Status", "Date"].map(h => (
-                <th key={h} style={s.th}>{h}</th>
-              ))}</tr>
-            </thead>
-            <tbody>
-              {history.map(e => (
-                <tr key={e._id} style={s.tr}>
-                  <td style={s.td}><span style={{ fontSize: 12, fontFamily: "monospace" }}>{e.transactionId}</span></td>
-                  <td style={s.td}>{e.queue?.name || "—"}</td>
-                  <td style={s.td}><b>#{e.queueNumber}</b></td>
-                  <td style={s.td}>{statusBadge(e.status)}</td>
-                  <td style={s.td}>{new Date(e.createdAt).toLocaleDateString()}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+    </div>
+  );
+}
+
+// ACTIVE QUEUE CARD 
+
+function ActiveQueueCard({ entry, token, onCancelled }) {
+  const [loading, setLoading] = useState(false);
+
+  const cancel = async () => {
+    if (!window.confirm("Cancel your queue position?")) return;
+    setLoading(true);
+    try {
+      // CORRECT ROUTE: DELETE /entries/cancel
+      await apiFetch("/entries/cancel", "DELETE", null, token);
+      onCancelled();
+    } catch { /* socket will refresh */ }
+    setLoading(false);
+  };
+
+  const num    = String(entry.queueNumber ?? entry.number ?? 1).padStart(3, "0");
+  const dept   = entry.department?.name || entry.deptName || "Queue";
+  const status = entry.status || "serving";
+
+  return (
+    <div style={{
+      background: F.activeQueueBg, border: `1px solid ${F.activeQueueBorder}`,
+      borderRadius: 8, padding: "14px 16px", width: 230,
+    }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 4 }}>
+        <span style={{ color: "#fff", fontWeight: 700, fontSize: 16 }}>#{num}</span>
+        <span style={{
+          background: F.servingBadge, color: "#1a1a2e",
+          fontSize: 10, fontWeight: 700, padding: "2px 8px",
+          borderRadius: 4, textTransform: "capitalize",
+        }}>
+          {status.charAt(0).toUpperCase() + status.slice(1)}
+        </span>
+      </div>
+      <div style={{ color: F.subtitlePurple, fontSize: 11, marginBottom: 12 }}>
+        Service: {dept}
+      </div>
+      <button
+        onClick={cancel} disabled={loading}
+        style={{
+          width: "100%", background: F.cancelBtn, color: "#fff",
+          border: "none", borderRadius: 5, padding: "7px 0",
+          fontSize: 12, fontWeight: 600,
+          cursor: loading ? "not-allowed" : "pointer",
+          opacity: loading ? 0.7 : 1, fontFamily: "inherit",
+        }}
+      >
+        {loading ? "Cancelling…" : "Cancel Queue"}
+      </button>
+    </div>
+  );
+}
+
+// CUSTOMER DASHBOARD 
+
+export function CustomerDashboard({ token, user, setPage }) {
+  const [activeEntries, setActiveEntries] = useState([]);
+  const [joinTarget,    setJoinTarget]    = useState(null);
+
+  const loadActive = useCallback(async () => {
+    // CORRECT ROUTE: GET /entries/my
+    const data = await apiFetch("/entries/my", "GET", null, token);
+    if (Array.isArray(data)) {
+      setActiveEntries(data.filter(e => e.status !== "done" && e.status !== "cancelled"));
+    } else if (data && !Array.isArray(data) && data._id) {
+      // Some backends return a single object instead of array
+      const status = data.status;
+      if (status !== "done" && status !== "cancelled") {
+        setActiveEntries([data]);
+      } else {
+        setActiveEntries([]);
+      }
+    } else {
+      setActiveEntries([]);
+    }
+  }, [token]);
+
+  useEffect(() => { loadActive(); }, [loadActive]);
+
+  useEffect(() => {
+    const socket = getSocket(token);
+    socket.on("queueUpdated", loadActive);
+    socket.on("entryUpdated", loadActive);
+    return () => {
+      socket.off("queueUpdated", loadActive);
+      socket.off("entryUpdated", loadActive);
+    };
+  }, [loadActive, token]);
+
+  return (
+    <div style={{ flex: 1, background: F.mainBg, minHeight: "100vh", padding: "28px 32px" }}>
+      <h2 style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 4 }}>Dashboard</h2>
+      <p style={{ color: F.subtitlePurple, fontSize: 13, marginBottom: 24 }}>
+        Select a queue to join or view your active queues.
+      </p>
+
+      {/* Queue tiles */}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 12, marginBottom: 32 }}>
+        {TILES.map(tile => (
+          <button
+            key={tile.key}
+            onClick={() => {
+              if (tile.key === "history") setPage("history");
+              else setJoinTarget(tile.deptName);
+            }}
+            style={{
+              background: F.cardBg, border: `1px solid ${F.cardBorder}`,
+              borderRadius: 8, padding: "20px 12px 16px",
+              display: "flex", flexDirection: "column", alignItems: "center", gap: 10,
+              cursor: "pointer", transition: "border-color 0.15s, background 0.15s",
+            }}
+            onMouseEnter={e => {
+              e.currentTarget.style.borderColor = F.accentYellow;
+              e.currentTarget.style.background  = "#252560";
+            }}
+            onMouseLeave={e => {
+              e.currentTarget.style.borderColor = F.cardBorder;
+              e.currentTarget.style.background  = F.cardBg;
+            }}
+          >
+            {tile.icon}
+            <span style={{ color: "#fff", fontSize: 12, fontWeight: 500, textAlign: "center" }}>
+              {tile.label}
+            </span>
+          </button>
+        ))}
+      </div>
+
+      {/* Active queues */}
+      <h3 style={{ color: "#fff", fontSize: 16, fontWeight: 700, marginBottom: 6 }}>
+        Your Active Queues
+      </h3>
+      {activeEntries.length === 0 ? (
+        <p style={{ color: F.subtitlePurple, fontSize: 13 }}>
+          No active queues. Select one above to join
+        </p>
+      ) : (
+        <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
+          {activeEntries.map(entry => (
+            <ActiveQueueCard key={entry._id} entry={entry} token={token} onCancelled={loadActive} />
+          ))}
         </div>
       )}
+
+      {joinTarget && (
+        <JoinQueueModal
+          deptName={joinTarget}
+          user={user}
+          token={token}
+          onClose={() => setJoinTarget(null)}
+          onJoined={loadActive}
+        />
+      )}
+    </div>
+  );
+}
+
+//CUSTOMER HISTORY 
+
+export function CustomerHistory({ token }) {
+  const [entries, setEntries] = useState([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    // CORRECT ROUTE: GET /entries/my/history
+    apiFetch("/entries/my/history", "GET", null, token).then(data => {
+      if (Array.isArray(data)) setEntries(data);
+      setLoading(false);
+    });
+  }, [token]);
+
+  const formatDate = (iso) => {
+    if (!iso) return "";
+    const d = new Date(iso);
+    return `${d.getMonth() + 1}/${d.getDate()}/${String(d.getFullYear()).slice(2)}`;
+  };
+
+  return (
+    <div style={{ flex: 1, background: F.mainBg, minHeight: "100vh", padding: "28px 32px" }}>
+      <h2 style={{ color: "#fff", fontSize: 22, fontWeight: 800, marginBottom: 4 }}>History</h2>
+      <p style={{ color: F.subtitlePurple, fontSize: 13, marginBottom: 24 }}>
+        Your past queue entries.
+      </p>
+
+      {loading && <p style={{ color: F.subtitlePurple, fontSize: 13 }}>Loading…</p>}
+      {!loading && entries.length === 0 && (
+        <p style={{ color: F.subtitlePurple, fontSize: 13 }}>No history yet.</p>
+      )}
+
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        {entries.map(entry => {
+          const dept   = entry.department?.name || entry.deptName || "Queue";
+          const num    = String(entry.queueNumber ?? entry.number ?? 1).padStart(3, "0");
+          const status = entry.status || "serving";
+          return (
+            <div key={entry._id} style={{
+              background: F.historyCardBg, border: `1px solid ${F.historyBorder}`,
+              borderRadius: 7, padding: "12px 16px",
+              display: "flex", alignItems: "center", justifyContent: "space-between",
+            }}>
+              <div>
+                <div style={{ color: "#fff", fontSize: 14, fontWeight: 600, marginBottom: 3 }}>
+                  {dept} - #{num}
+                </div>
+                <div style={{ color: F.subtitlePurple, fontSize: 11 }}>
+                  {formatDate(entry.createdAt)}
+                </div>
+              </div>
+              <span style={{
+                background: F.servingBadge, color: "#1a1a2e",
+                fontSize: 10, fontWeight: 700, padding: "3px 10px",
+                borderRadius: 4, whiteSpace: "nowrap",
+              }}>
+                {status.charAt(0).toUpperCase() + status.slice(1)}
+              </span>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// FULL CUSTOMER SHELL 
+export default function CustomerShell({ token, user, page, setPage, onLogout }) {
+  return (
+    <div style={{ display: "flex", height: "100vh", background: F.mainBg }}>
+      <Sidebar page={page} setPage={setPage} />
+      <div style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        <Topbar user={user} onLogout={onLogout} />
+        <div style={{ flex: 1, overflowY: "auto" }}>
+          {page === "history"
+            ? <CustomerHistory token={token} />
+            : <CustomerDashboard token={token} user={user} setPage={setPage} />
+          }
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { apiFetch, s, DEPT_ICONS, statusBadge, getSocket } from "./helpers.jsx";
 
-// ── SHARED QUEUE PAGE (used by both Admin and Staff) ─────────
+// SHARED QUEUE PAGE (used by both Admin and Staff) 
 export function QueuePage({ token, user, deptName }) {
   const isStaff = user?.role === "staff";
 
@@ -108,8 +108,7 @@ export function QueuePage({ token, user, deptName }) {
 
   const clearHistory = async () => {
     if (!queue) return;
-    // Staff clear: just reload to get fresh data (no server-side clear needed for staff)
-    // We reload so the history refreshes. If you want a server clear endpoint, add it later.
+    // Staff clear: to get fresh data (no server-side clear needed for staff)
     setHistory([]);
     setHistMsg("History display cleared.");
     setTimeout(() => setHistMsg(""), 3000);

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { apiFetch, s, DEPT_ICONS } from "./helpers.jsx";
 
-// ── SIDEBAR ──────────────────────────────────────────────────
+// SIDEBAR
 export function Sidebar({ user, page, setPage, onLogout }) {
   const [open, setOpen] = useState(false);
 
@@ -54,7 +54,7 @@ export function Sidebar({ user, page, setPage, onLogout }) {
   );
 }
 
-// ── AUTH SCREEN ──────────────────────────────────────────────
+// AUTH SCREEN
 export function AuthScreen({ onLogin }) {
   const [mode, setMode] = useState("login");
   const [form, setForm] = useState({ name: "", email: "", password: "" });

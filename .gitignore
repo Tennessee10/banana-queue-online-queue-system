@@ -15,4 +15,4 @@ build/
 # misc
 *.zip
 *.log
-.vscode/
+.vscode/.env
